@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拉新精聊工具</title>
+<style>
+  body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f6f7f9;color:#1c1e21}
+  .wrap{max-width:920px;margin:0 auto;padding:20px 16px 60px}
+  h1{font-size:22px;margin:8px 0 4px}
+  .sub{color:#65676b;font-size:14px;margin-bottom:18px}
+  .card{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .card h2{font-size:16px;margin:0 0 12px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  label{font-size:13px;color:#65676b;display:block;margin-bottom:4px}
+  input,select,textarea{border:1px solid #ccd0d5;border-radius:8px;padding:8px 10px;font-size:14px;background:#fff}
+  textarea{width:100%;box-sizing:border-box;min-height:70px}
+  button{background:#1877f2;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:14px;cursor:pointer}
+  button.ghost{background:#e4e6eb;color:#1c1e21}
+  button.danger{background:#e41e3f}
+  .stats{display:flex;gap:12px;flex-wrap:wrap}
+  .stat{flex:1;min-width:130px;background:#f0f2f5;border-radius:10px;padding:12px;text-align:center}
+  .stat b{font-size:24px;display:block}
+  .stat span{font-size:13px;color:#65676b}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:8px 6px;border-bottom:1px solid #e4e6eb;text-align:left}
+  .script{border:1px solid #e4e6eb;border-radius:10px;padding:12px;margin-bottom:10px}
+  .script h3{margin:0 0 6px;font-size:15px}
+  .script p{margin:0 0 10px;white-space:pre-wrap;color:#333}
+  .tag{display:inline-block;background:#e7f3ff;color:#1877f2;border-radius:6px;padding:2px 8px;font-size:12px;margin-left:8px}
+  .hint{font-size:13px;color:#65676b}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>拉新精聊工具</h1>
+  <div class="sub">记录每天精聊人数与拿到 Discord 的数量，对比不同话术版本的转化率。数据只存在本机浏览器里。</div>
+
+  <div class="card">
+    <h2>总览</h2>
+    <div class="stats">
+      <div class="stat"><b id="sTotal">0</b><span>累计精聊人数</span></div>
+      <div class="stat"><b id="sGot">0</b><span>累计拿到 Discord</span></div>
+      <div class="stat"><b id="sRate">-</b><span>总转化率</span></div>
+      <div class="stat"><b id="sWeek">-</b><span>近 7 天转化率</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>记录今天</h2>
+    <div class="row">
+      <div><label>日期</label><input type="date" id="rDate"></div>
+      <div><label>精聊人数</label><input type="number" id="rChats" min="0" value="20" style="width:90px"></div>
+      <div><label>拿到 Discord</label><input type="number" id="rGot" min="0" value="0" style="width:90px"></div>
+      <div><label>话术版本</label><input type="text" id="rVersion" placeholder="如 A版" style="width:110px"></div>
+      <button onclick="addRecord()">保存记录</button>
+    </div>
+    <p class="hint">同一天同一话术版本重复保存会覆盖旧记录。基线参考：一天精聊约 20 人、拿到 1–2 个，转化率约 5%–10%。</p>
+    <table><thead><tr><th>日期</th><th>话术</th><th>精聊</th><th>拿到</th><th>转化率</th><th></th></tr></thead><tbody id="recBody"></tbody></table>
+  </div>
+
+  <div class="card">
+    <h2>话术版本对比</h2>
+    <table><thead><tr><th>话术版本</th><th>精聊人数</th><th>拿到</th><th>转化率</th></tr></thead><tbody id="verBody"></tbody></table>
+    <p class="hint">每个版本至少聊满 40–60 人再比较，样本太小看不出差别。</p>
+  </div>
+
+  <div class="card">
+    <h2>话术库</h2>
+    <div id="scriptList"></div>
+    <label>话术名称</label>
+    <input type="text" id="scName" placeholder="如 A版-先聊游戏再要账号" style="width:100%;box-sizing:border-box;margin-bottom:10px">
+    <label>话术内容</label>
+    <textarea id="scText" placeholder="把话术粘贴到这里"></textarea>
+    <div style="margin-top:10px"><button onclick="addScript()">添加话术</button></div>
+  </div>
+</div>
+
+<script>
+const KEY='outreach-tool-v1';
+let state=JSON.parse(localStorage.getItem(KEY)||'{"records":[],"scripts":[]}');
+function save(){localStorage.setItem(KEY,JSON.stringify(state));render();}
+function pct(g,c){return c>0?(g/c*100).toFixed(1)+'%':'-';}
+function addRecord(){
+  const date=document.getElementById('rDate').value;
+  const chats=+document.getElementById('rChats').value||0;
+  const got=+document.getElementById('rGot').value||0;
+  const version=document.getElementById('rVersion').value.trim()||'默认';
+  if(!date){alert('先选日期');return;}
+  if(got>chats){alert('拿到数不能大于精聊人数');return;}
+  state.records=state.records.filter(r=>!(r.date===date&&r.version===version));
+  state.records.push({date,chats,got,version});
+  state.records.sort((a,b)=>b.date.localeCompare(a.date));
+  save();
+}
+function delRecord(i){state.records.splice(i,1);save();}
+function addScript(){
+  const name=document.getElementById('scName').value.trim();
+  const text=document.getElementById('scText').value.trim();
+  if(!name||!text){alert('名称和内容都要填');return;}
+  state.scripts.push({name,text});
+  document.getElementById('scName').value='';document.getElementById('scText').value='';
+  save();
+}
+function delScript(i){state.scripts.splice(i,1);save();}
+function copyScript(i){navigator.clipboard.writeText(state.scripts[i].text).then(()=>alert('已复制'));}
+function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function render(){
+  const total=state.records.reduce((a,r)=>a+r.chats,0);
+  const got=state.records.reduce((a,r)=>a+r.got,0);
+  document.getElementById('sTotal').textContent=total;
+  document.getElementById('sGot').textContent=got;
+  document.getElementById('sRate').textContent=pct(got,total);
+  const cutoff=new Date(Date.now()-6*864e5).toISOString().slice(0,10);
+  const w=state.records.filter(r=>r.date>=cutoff);
+  document.getElementById('sWeek').textContent=pct(w.reduce((a,r)=>a+r.got,0),w.reduce((a,r)=>a+r.chats,0));
+  document.getElementById('recBody').innerHTML=state.records.map((r,i)=>
+    `<tr><td>${r.date}</td><td>${esc(r.version)}</td><td>${r.chats}</td><td>${r.got}</td><td>${pct(r.got,r.chats)}</td><td><button class="ghost" onclick="delRecord(${i})">删</button></td></tr>`).join('')||'<tr><td colspan="6" class="hint">还没有记录</td></tr>';
+  const vers={};
+  state.records.forEach(r=>{vers[r.version]=vers[r.version]||{chats:0,got:0};vers[r.version].chats+=r.chats;vers[r.version].got+=r.got;});
+  document.getElementById('verBody').innerHTML=Object.entries(vers).map(([v,s])=>
+    `<tr><td>${esc(v)}</td><td>${s.chats}</td><td>${s.got}</td><td>${pct(s.got,s.chats)}</td></tr>`).join('')||'<tr><td colspan="4" class="hint">还没有记录</td></tr>';
+  document.getElementById('scriptList').innerHTML=state.scripts.map((s,i)=>
+    `<div class="script"><h3>${esc(s.name)}</h3><p>${esc(s.text)}</p><button class="ghost" onclick="copyScript(${i})">复制</button> <button class="danger" onclick="delScript(${i})">删除</button></div>`).join('')||'<p class="hint">还没有话术，在下面添加。</p>';
+}
+document.getElementById('rDate').value=new Date().toISOString().slice(0,10);
+render();
+</script>
+</body>
+</html>

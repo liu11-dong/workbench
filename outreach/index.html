@@ -78,7 +78,14 @@
 
 <script>
 const KEY='outreach-tool-v1';
-let state=JSON.parse(localStorage.getItem(KEY)||'{"records":[],"scripts":[]}');
+let state=JSON.parse(localStorage.getItem(KEY)||'null');
+if(!state){state={records:[],scripts:[
+{name:'B版-开场（带名字和公会）',text:'Hey {name}, saw you\'re in {guild}. You guys active in guild events?'},
+{name:'B版-给理由',text:'Our guild runs daily events and we share gift codes + team-ups on Discord. Way easier to coordinate there.'},
+{name:'B版-交换账号',text:'Here\'s my Discord: {myDiscord}. Drop yours and I\'ll add you to the group.'},
+{name:'B版-被问是不是bot',text:'Lol if I were a bot I\'d be way better at this game. Just looking for active players for events.'},
+{name:'B版-对方夸你时接话',text:'Haha thanks! Btw we\'re putting together an active group on Discord for events and codes. Want in?'}
+]};}
 function save(){localStorage.setItem(KEY,JSON.stringify(state));render();}
 function pct(g,c){return c>0?(g/c*100).toFixed(1)+'%':'-';}
 function addRecord(){

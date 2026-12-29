@@ -29,6 +29,9 @@
   .script p{margin:0 0 10px;white-space:pre-wrap;color:#333}
   .tag{display:inline-block;background:#e7f3ff;color:#1877f2;border-radius:6px;padding:2px 8px;font-size:12px;margin-left:8px}
   .hint{font-size:13px;color:#65676b}
+  .script .zh{color:#65676b;font-size:13px;margin:-4px 0 10px}
+  .fillbox{background:#fff8e1;border:1px solid #f0d48a;border-radius:10px;padding:12px;margin-bottom:14px}
+  .fillbox .row{align-items:end}
 </style>
 </head>
 <body>
@@ -44,6 +47,13 @@
       <div class="stat"><b id="sRate">-</b><span>总转化率</span></div>
       <div class="stat"><b id="sWeek">-</b><span>近 7 天转化率</span></div>
     </div>
+    <div class="row" style="margin-top:12px">
+      <button class="ghost" onclick="copySummary()">复制统计发给 Muse</button>
+      <button class="ghost" onclick="exportJSON()">导出备份</button>
+      <button class="ghost" onclick="document.getElementById('importFile').click()">导入备份</button>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="importJSON(this)">
+    </div>
+    <p class="hint">记录只存在这台设备的浏览器里，换设备或清缓存前先导出备份。</p>
   </div>
 
   <div class="card">
@@ -66,7 +76,15 @@
   </div>
 
   <div class="card">
-    <h2>话术库</h2>
+    <h2>话术库（英文发给对方，中文是翻译）</h2>
+    <div class="fillbox">
+      <div class="row">
+        <div><label>对方名字</label><input type="text" id="fName" placeholder="如 Crow" style="width:130px"></div>
+        <div><label>对方公会</label><input type="text" id="fGuild" placeholder="如 Yoko Coven" style="width:150px"></div>
+        <div><label>我的 Discord（填一次会记住）</label><input type="text" id="fDiscord" placeholder="你的 Discord 账号" style="width:170px"></div>
+      </div>
+      <p class="hint" style="margin:8px 0 0">先填这三格，下面的英文会自动换好，点「复制」直接粘贴发送。没填完时点复制会提醒你，不会把 {name} 这种占位符发出去。</p>
+    </div>
     <div id="scriptList"></div>
     <label>话术名称</label>
     <input type="text" id="scName" placeholder="如 A版-先聊游戏再要账号" style="width:100%;box-sizing:border-box;margin-bottom:10px">
@@ -78,14 +96,43 @@
 
 <script>
 const KEY='outreach-tool-v1';
+const DEFAULT_SCRIPTS=[
+{name:'B版-开场1（带名字和公会）',text:'Hey {name}, saw you\'re in {guild}. You guys active in guild events?',zh:'嘿 {name}，看到你在 {guild} 公会。你们公会活动活跃吗？'},
+{name:'B版-开场2（夸活跃）',text:'Hey {name}, noticed you\'re pretty active. Do you usually join guild events?',zh:'嘿 {name}，注意到你挺活跃的。你平时参加公会活动吗？'},
+{name:'B版-开场3（问在哪组织活动）',text:'Hey {name}, quick question — does {guild} coordinate events anywhere, like Discord?',zh:'嘿 {name}，问一下，你们 {guild} 公会是在哪里组织活动的，比如 Discord 吗？'},
+{name:'B版-给理由',text:'Our guild runs daily events and we share gift codes + team-ups on Discord. Way easier to coordinate there.',zh:'我们公会每天有活动，在 Discord 上分享礼包码和组队信息，在那里协调方便得多。'},
+{name:'B版-给理由2',text:'We\'re putting together an active group on Discord for events, codes and team-ups. No spam, just game stuff.',zh:'我们在 Discord 上组了一个活跃群，聊活动、礼包码和组队。没有垃圾信息，只有游戏内容。'},
+{name:'B版-交换账号',text:'Here\'s my Discord: {myDiscord}. Drop yours and I\'ll add you to the group.',zh:'这是我的 Discord：{myDiscord}。把你的发我，我拉你进群。'},
+{name:'B版-交换账号2',text:'Want in? Add me on Discord: {myDiscord}, or drop yours and I\'ll add you.',zh:'想加入吗？在 Discord 加我：{myDiscord}，或者把你的账号发我，我加你。'},
+{name:'B版-对方公会不活跃',text:'That\'s rough. Ours is active daily if you ever want to switch. We\'re on Discord too: {myDiscord}',zh:'那挺难受的。我们公会每天都活跃，你想换的话随时来。我们也在 Discord：{myDiscord}'},
+{name:'B版-对方没有Discord',text:'No worries. It\'s free and most players here use it for events. If you make one, add me: {myDiscord}',zh:'没关系。Discord 是免费的，这里大多数玩家都用它参加活动。你注册了就加我：{myDiscord}'},
+{name:'B版-对方没兴趣',text:'All good, no pressure. If you change your mind, my Discord is {myDiscord}. See you in game!',zh:'没问题，不勉强。如果你改变主意，我的 Discord 是 {myDiscord}。游戏里见！'},
+{name:'B版-被问是不是bot',text:'Lol if I were a bot I\'d be way better at this game. Just looking for active players for events.',zh:'哈哈，如果我是机器人，我这游戏玩得肯定比现在好多了。我只是想找活跃玩家一起参加活动。'},
+{name:'B版-对方夸你时接话',text:'Haha thanks! Btw we\'re putting together an active group on Discord for events and codes. Want in?',zh:'哈哈谢谢！对了，我们在 Discord 组了一个活跃群，聊活动和礼包码。想加入吗？'},
+{name:'B版-对方在忙/回复慢',text:'No rush. Dropping my Discord here: {myDiscord}. Add me whenever you\'re free.',zh:'不急。我的 Discord 放这里：{myDiscord}。你有空了再加我。'},
+{name:'B版-对方给了账号',text:'Got it, adding you now. Check your requests!',zh:'收到，我现在加你。记得看一下好友请求！'},
+{name:'B版-问加了有什么好处',text:'Event reminders, gift codes, and team-ups when you need help. Takes 10 seconds to join.',zh:'活动提醒、礼包码，需要帮忙时还能组队。加入只要 10 秒。'}
+];
 let state=JSON.parse(localStorage.getItem(KEY)||'null');
-if(!state){state={records:[],scripts:[
-{name:'B版-开场（带名字和公会）',text:'Hey {name}, saw you\'re in {guild}. You guys active in guild events?'},
-{name:'B版-给理由',text:'Our guild runs daily events and we share gift codes + team-ups on Discord. Way easier to coordinate there.'},
-{name:'B版-交换账号',text:'Here\'s my Discord: {myDiscord}. Drop yours and I\'ll add you to the group.'},
-{name:'B版-被问是不是bot',text:'Lol if I were a bot I\'d be way better at this game. Just looking for active players for events.'},
-{name:'B版-对方夸你时接话',text:'Haha thanks! Btw we\'re putting together an active group on Discord for events and codes. Want in?'}
-]};}
+if(!state){state={records:[],scripts:DEFAULT_SCRIPTS.slice()};}
+else{
+  // 旧版升级：补中文翻译和新增分支话术，不动已有记录
+  const byText={};DEFAULT_SCRIPTS.forEach(d=>byText[d.text]=d);
+  state.scripts.forEach(s=>{const d=byText[s.text];if(d&&!s.zh){s.zh=d.zh;s.name=d.name;}});
+  const have=new Set(state.scripts.map(s=>s.text));
+  DEFAULT_SCRIPTS.forEach(d=>{if(!have.has(d.text))state.scripts.push(d);});
+}
+function fillVals(){
+  return {name:document.getElementById('fName').value.trim(),
+          guild:document.getElementById('fGuild').value.trim(),
+          myDiscord:document.getElementById('fDiscord').value.trim()};
+}
+function fill(text){
+  const v=fillVals();
+  return text.replace(/\{name\}/g,v.name||'{name}')
+             .replace(/\{guild\}/g,v.guild||'{guild}')
+             .replace(/\{myDiscord\}/g,v.myDiscord||'{myDiscord}');
+}
 function save(){localStorage.setItem(KEY,JSON.stringify(state));render();}
 function pct(g,c){return c>0?(g/c*100).toFixed(1)+'%':'-';}
 function addRecord(){
@@ -110,7 +157,44 @@ function addScript(){
   save();
 }
 function delScript(i){state.scripts.splice(i,1);save();}
-function copyScript(i){navigator.clipboard.writeText(state.scripts[i].text).then(()=>alert('已复制'));}
+function copyScript(i){
+  const out=fill(state.scripts[i].text);
+  const left=out.match(/\{(name|guild|myDiscord)\}/);
+  if(left){
+    const label={'{name}':'对方名字','{guild}':'对方公会','{myDiscord}':'我的 Discord'}[left[0]];
+    alert('还没填「'+label+'」，先填上面黄框里的那一格，再复制。');
+    return;
+  }
+  navigator.clipboard.writeText(out).then(()=>alert('已复制：'+out));
+}
+function copySummary(){
+  if(!state.records.length){alert('还没有记录');return;}
+  const total=state.records.reduce((a,r)=>a+r.chats,0);
+  const got=state.records.reduce((a,r)=>a+r.got,0);
+  const vers={};
+  state.records.forEach(r=>{vers[r.version]=vers[r.version]||{chats:0,got:0};vers[r.version].chats+=r.chats;vers[r.version].got+=r.got;});
+  const lines=Object.entries(vers).map(([v,s])=>v+'：精聊 '+s.chats+' 人，拿到 '+s.got+' 个，转化率 '+pct(s.got,s.chats));
+  const text='精聊统计：累计精聊 '+total+' 人，拿到 Discord '+got+' 个，总转化率 '+pct(got,total)+'。\n'+lines.join('\n');
+  navigator.clipboard.writeText(text).then(()=>alert('已复制，粘贴发给 Muse 就行。'));
+}
+function exportJSON(){
+  const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='outreach-backup.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function importJSON(input){
+  const file=input.files[0];if(!file)return;
+  file.text().then(t=>{
+    const data=JSON.parse(t);
+    if(!data||!Array.isArray(data.records)||!Array.isArray(data.scripts))throw new Error('格式不对');
+    if(!confirm('导入会覆盖现在的记录和话术，确定？'))return;
+    state=data;save();alert('导入完成，共 '+state.records.length+' 条记录。');
+  }).catch(()=>alert('导入失败，文件格式不对。'));
+  input.value='';
+}
 function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function render(){
   const total=state.records.reduce((a,r)=>a+r.chats,0);
@@ -128,9 +212,17 @@ function render(){
   document.getElementById('verBody').innerHTML=Object.entries(vers).map(([v,s])=>
     `<tr><td>${esc(v)}</td><td>${s.chats}</td><td>${s.got}</td><td>${pct(s.got,s.chats)}</td></tr>`).join('')||'<tr><td colspan="4" class="hint">还没有记录</td></tr>';
   document.getElementById('scriptList').innerHTML=state.scripts.map((s,i)=>
-    `<div class="script"><h3>${esc(s.name)}</h3><p>${esc(s.text)}</p><button class="ghost" onclick="copyScript(${i})">复制</button> <button class="danger" onclick="delScript(${i})">删除</button></div>`).join('')||'<p class="hint">还没有话术，在下面添加。</p>';
+    `<div class="script"><h3>${esc(s.name)}</h3><p>${esc(fill(s.text))}</p>${s.zh?`<p class="zh">中文：${esc(fill(s.zh))}</p>`:''}<button class="ghost" onclick="copyScript(${i})">复制英文</button> <button class="danger" onclick="delScript(${i})">删除</button></div>`).join('')||'<p class="hint">还没有话术，在下面添加。</p>';
 }
 document.getElementById('rDate').value=new Date().toISOString().slice(0,10);
+const savedDiscord=localStorage.getItem(KEY+'-mydiscord')||'';
+document.getElementById('fDiscord').value=savedDiscord;
+['fName','fGuild','fDiscord'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',()=>{
+    localStorage.setItem(KEY+'-mydiscord',document.getElementById('fDiscord').value.trim());
+    render();
+  });
+});
 render();
 </script>
 </body>

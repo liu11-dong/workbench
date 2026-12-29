@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>每日数据记录</title>
+<style>
+  body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f6f7f9;color:#1c1e21}
+  .wrap{max-width:920px;margin:0 auto;padding:20px 16px 60px}
+  h1{font-size:22px;margin:8px 0 4px}
+  .sub{color:#65676b;font-size:14px;margin-bottom:18px;line-height:1.6}
+  .card{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .card h2{font-size:16px;margin:0 0 12px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  label{font-size:13px;color:#65676b;display:block;margin-bottom:4px}
+  input,textarea{border:1px solid #ccd0d5;border-radius:8px;padding:8px 10px;font-size:14px;background:#fff}
+  textarea{width:100%;box-sizing:border-box;min-height:56px}
+  button{background:#1877f2;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:14px;cursor:pointer}
+  button.ghost{background:#e4e6eb;color:#1c1e21}
+  button.danger{background:#e41e3f}
+  .stats{display:flex;gap:12px;flex-wrap:wrap}
+  .stat{flex:1;min-width:130px;background:#f0f2f5;border-radius:10px;padding:12px;text-align:center}
+  .stat b{font-size:22px;display:block}
+  .stat span{font-size:13px;color:#65676b}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:8px 6px;border-bottom:1px solid #e4e6eb;text-align:left;white-space:nowrap}
+  .scroll{overflow-x:auto}
+  .hint{font-size:13px;color:#65676b;line-height:1.6}
+  a{color:#1877f2}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>每日数据记录</h1>
+  <div class="sub"><a href="../index.html">← 回工作台</a>　一天填一行：17 点体重、精聊数据、饮食和存钱。不用全填，有哪样填哪样。数据只存在本机浏览器里。</div>
+
+  <div class="card">
+    <h2>总览</h2>
+    <div class="stats">
+      <div class="stat"><b id="sWeight">-</b><span>最近体重（公斤）</span></div>
+      <div class="stat"><b id="sWeightAvg">-</b><span>近 7 次称重平均</span></div>
+      <div class="stat"><b id="sRate">-</b><span>精聊总转化率</span></div>
+      <div class="stat"><b id="sSave">-</b><span>本月已存（应急+纳指）</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>填今天</h2>
+    <div class="row">
+      <div><label>日期</label><input type="date" id="fDate"></div>
+      <div><label>17 点体重（公斤）</label><input type="number" id="fWeight" step="0.01" min="0" placeholder="如 92" style="width:110px"></div>
+      <div><label>精聊人数</label><input type="number" id="fChats" min="0" placeholder="如 20" style="width:90px"></div>
+      <div><label>拿到 Discord</label><input type="number" id="fGot" min="0" placeholder="如 1" style="width:100px"></div>
+      <div><label>话术版本</label><input type="text" id="fVersion" placeholder="如 B版" style="width:90px"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div><label>全天热量（大卡）</label><input type="number" id="fKcal" min="0" placeholder="约数就行" style="width:120px"></div>
+      <div><label>蛋白质（克）</label><input type="number" id="fProtein" min="0" placeholder="目标约 160" style="width:110px"></div>
+      <div><label>应急钱（元）</label><input type="number" id="fEmergency" min="0" placeholder="本月填一次" style="width:110px"></div>
+      <div><label>纳指定投（元）</label><input type="number" id="fNasdaq" min="0" placeholder="本月填一次" style="width:110px"></div>
+    </div>
+    <div style="margin-top:10px">
+      <label>备注</label>
+      <textarea id="fNote" placeholder="如：练腿日、午餐去皮鸭腿饭、睡眠少"></textarea>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button onclick="addRecord()">保存这一天</button>
+      <button class="ghost" onclick="copySummary()">复制近 7 天发给 Muse</button>
+      <button class="ghost" onclick="exportJSON()">导出备份</button>
+      <button class="ghost" onclick="document.getElementById('importFile').click()">导入备份</button>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="importJSON(this)">
+    </div>
+    <p class="hint">同一天重复保存会覆盖那天的记录。体重固定下午 5 点左右、午饭后不进食再称，和晨重不能直接比，看近 7 次平均的变化。</p>
+  </div>
+
+  <div class="card">
+    <h2>记录</h2>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>日期</th><th>体重</th><th>精聊</th><th>拿到</th><th>话术</th><th>热量</th><th>蛋白质</th><th>应急</th><th>纳指</th><th>备注</th><th></th></tr></thead>
+      <tbody id="recBody"></tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const KEY='daily-log-v1';
+let state=JSON.parse(localStorage.getItem(KEY)||'null');
+if(!state){
+  state={records:[{date:'2026-12-28',weight:92,note:'17 点伪空腹称重，新口径基线第 1 天'}]};
+  localStorage.setItem(KEY,JSON.stringify(state));
+}
+function num(id){const v=document.getElementById(id).value.trim();return v===''?null:+v;}
+function save(){localStorage.setItem(KEY,JSON.stringify(state));render();}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function show(v){return v==null||v===''?'':v;}
+function addRecord(){
+  const date=document.getElementById('fDate').value;
+  if(!date){alert('先选日期');return;}
+  const chats=num('fChats'),got=num('fGot');
+  if(chats!=null&&got!=null&&got>chats){alert('拿到数不能大于精聊人数');return;}
+  const rec={date,weight:num('fWeight'),chats,got,
+    version:document.getElementById('fVersion').value.trim(),
+    kcal:num('fKcal'),protein:num('fProtein'),
+    emergency:num('fEmergency'),nasdaq:num('fNasdaq'),
+    note:document.getElementById('fNote').value.trim()};
+  Object.keys(rec).forEach(k=>{if(rec[k]==null||rec[k]==='')delete rec[k];});
+  state.records=state.records.filter(r=>r.date!==date);
+  state.records.push(rec);
+  state.records.sort((a,b)=>b.date.localeCompare(a.date));
+  save();
+  alert('已保存 '+date);
+}
+function delRecord(i){if(confirm('删掉 '+state.records[i].date+' 这条？')){state.records.splice(i,1);save();}}
+function copySummary(){
+  const rows=state.records.slice(0,7).slice().reverse();
+  if(!rows.length){alert('还没有记录');return;}
+  const lines=rows.map(r=>{
+    const parts=[r.date];
+    if(r.weight!=null)parts.push('17点体重 '+r.weight+' 公斤');
+    if(r.chats!=null)parts.push('精聊 '+r.chats+' 人、拿到 '+(r.got||0)+' 个'+(r.version?'（'+r.version+'）':''));
+    if(r.kcal!=null)parts.push('热量约 '+r.kcal+' 大卡');
+    if(r.protein!=null)parts.push('蛋白质约 '+r.protein+' 克');
+    if(r.emergency!=null)parts.push('应急钱 '+r.emergency+' 元');
+    if(r.nasdaq!=null)parts.push('纳指定投 '+r.nasdaq+' 元');
+    if(r.note)parts.push('备注：'+r.note);
+    return parts.join('，');
+  });
+  const text='这是我最近的数据，帮我统计一下：\n'+lines.join('\n');
+  navigator.clipboard.writeText(text).then(()=>alert('已复制，粘贴发给 Muse 就行。'));
+}
+function exportJSON(){
+  const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='daily-log-backup.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function importJSON(input){
+  const file=input.files[0];if(!file)return;
+  file.text().then(t=>{
+    const data=JSON.parse(t);
+    if(!data||!Array.isArray(data.records))throw new Error('格式不对');
+    if(!confirm('导入会覆盖现在的全部记录，确定？'))return;
+    state=data;save();alert('导入完成，共 '+state.records.length+' 条。');
+  }).catch(()=>alert('导入失败，文件格式不对。'));
+  input.value='';
+}
+function render(){
+  const recs=state.records;
+  const weights=recs.filter(r=>r.weight!=null);
+  document.getElementById('sWeight').textContent=weights.length?weights[0].weight:'-';
+  const last7=weights.slice(0,7);
+  document.getElementById('sWeightAvg').textContent=last7.length?(last7.reduce((a,r)=>a+r.weight,0)/last7.length).toFixed(2):'-';
+  const chats=recs.reduce((a,r)=>a+(r.chats||0),0);
+  const got=recs.reduce((a,r)=>a+(r.got||0),0);
+  document.getElementById('sRate').textContent=chats>0?(got/chats*100).toFixed(1)+'%（'+got+'/'+chats+'）':'-';
+  const month=new Date().toISOString().slice(0,7);
+  const saved=recs.filter(r=>r.date.startsWith(month)).reduce((a,r)=>a+(r.emergency||0)+(r.nasdaq||0),0);
+  document.getElementById('sSave').textContent=saved>0?saved+' 元':'-';
+  document.getElementById('recBody').innerHTML=recs.map((r,i)=>
+    `<tr><td>${r.date}</td><td>${show(r.weight)}</td><td>${show(r.chats)}</td><td>${show(r.got)}</td><td>${esc(r.version)}</td><td>${show(r.kcal)}</td><td>${show(r.protein)}</td><td>${show(r.emergency)}</td><td>${show(r.nasdaq)}</td><td style="white-space:normal">${esc(r.note)}</td><td><button class="ghost" onclick="delRecord(${i})">删</button></td></tr>`
+  ).join('')||'<tr><td colspan="11" class="hint">还没有记录</td></tr>';
+}
+document.getElementById('fDate').value=new Date().toISOString().slice(0,10);
+render();
+</script>
+</body>
+</html>
